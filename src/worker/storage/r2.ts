@@ -13,7 +13,8 @@ export interface R2Config {
   // The keys are derived from OpenInbox's Cloudflare API token (r2KeysFromToken), and follow it
   // when the token is replaced.
   fromToken?: boolean;
-  // Only for tests and S3-compatible mocks.
+  // Backblaze B2 or an S3-compatible test double.
+  region?: string;
   endpoint?: string;
 }
 
@@ -37,12 +38,12 @@ export class R2S3Store implements BlobStore {
   private client: AwsClient;
   private base: string;
 
-  constructor(private config: R2Config) {
+  constructor(config: R2Config) {
     this.client = new AwsClient({
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
       service: 's3',
-      region: 'auto',
+      region: config.region ?? 'auto',
     });
     const endpoint = config.endpoint ?? `https://${config.accountId}.r2.cloudflarestorage.com`;
     this.base = `${endpoint.replace(/\/$/, '')}/${encodeURIComponent(config.bucket)}`;
@@ -58,13 +59,13 @@ export class R2S3Store implements BlobStore {
       body: data,
       headers: { 'Content-Type': contentType, 'X-Amz-Content-Sha256': 'UNSIGNED-PAYLOAD' },
     });
-    if (!res.ok) throw new Error(`R2 upload failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) throw new Error(`Object upload failed (${res.status})`);
   }
 
   async get(key: string): Promise<Uint8Array | null> {
     const res = await this.client.fetch(this.url(key), { headers: { 'X-Amz-Content-Sha256': 'UNSIGNED-PAYLOAD' } });
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`R2 read failed (${res.status})`);
+    if (!res.ok) throw new Error(`Object read failed (${res.status})`);
     return new Uint8Array(await res.arrayBuffer());
   }
 
@@ -74,14 +75,14 @@ export class R2S3Store implements BlobStore {
       headers: { Range: `bytes=${offset}-${offset + length - 1}`, 'X-Amz-Content-Sha256': 'UNSIGNED-PAYLOAD' },
     });
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`R2 read failed (${res.status})`);
+    if (!res.ok) throw new Error(`Object read failed (${res.status})`);
     return new Uint8Array(await res.arrayBuffer());
   }
 
   async delete(keys: string[]): Promise<void> {
     for (const key of keys) {
       const res = await this.client.fetch(this.url(key), { method: 'DELETE', headers: { 'X-Amz-Content-Sha256': 'UNSIGNED-PAYLOAD' } });
-      if (!res.ok && res.status !== 404) throw new Error(`R2 delete failed (${res.status})`);
+      if (!res.ok && res.status !== 404) throw new Error(`Object delete failed (${res.status})`);
     }
   }
 

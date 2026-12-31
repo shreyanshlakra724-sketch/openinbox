@@ -338,14 +338,14 @@ function Capacity({ overview: o, usage }: { overview: Overview; usage?: Cloudfla
         <div className="flex items-center gap-2.5 py-[9px] pr-3 pl-5">
           <HardDrive className="h-[15px] w-[15px] text-faint" />
           <span className="min-w-0 flex-1">
-            R2 storage (attachments)
+            Attachment storage
             {o.storageMode !== 'r2' && <span className="text-faint"> · Off</span>}
           </span>
           {o.storageMode === 'r2' ? (
             <span className="text-muted tabular-nums">{usage?.r2 ? bytes(usage.r2.storageBytes) : 'On'}</span>
           ) : (
             <Button size="xs" onClick={() => navigate('/admin/integrations#storage')}>
-              Enable R2
+              Enable attachments
             </Button>
           )}
         </div>

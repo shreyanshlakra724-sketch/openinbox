@@ -91,6 +91,7 @@ import { updateRelays } from '../services/relay';
 import { addNewZones, rememberRemoved, skippedZones, tokenAccounts } from '../services/auto-domains';
 import { checkPermissions, listZones, verifyToken, zoneAccess } from '../cloudflare/token';
 import { createDestination, deleteDestination, disableRule, listDestinations, listRules } from '../cloudflare/email-routing';
+import { backblaze, checkBackblaze } from '../storage/b2';
 import { R2S3Store, r2KeysFromToken, type R2Config } from '../storage/r2';
 import { detectWorker } from '../cloudflare/workers';
 
@@ -528,6 +529,14 @@ async function decryptJsonSafe(env: AppBindings['Bindings'], value: string): Pro
 admin.get('/storage', async (c) => {
   const settings = await settingsOf(c);
   const summary = await storageSummary(c.env, settings);
+  const b2Available = !!(c.env.B2_BUCKET && c.env.B2_ENDPOINT && c.env.B2_KEY_ID && c.env.B2_APPLICATION_KEY);
+  if (settings.b2Target || (!settings.r2Enc && b2Available)) {
+    return c.json({
+      mode: settings.storageMode, configured: !!settings.b2Target, backblaze: true, b2Available,
+      bucket: settings.b2Target?.split('/')[1] ?? c.env.B2_BUCKET, summary,
+      accountId: settings.cfAccountId, r2Enabled: null, bucketPermission: false, buckets: [], accessKeyId: null,
+    });
+  }
   let r2Enabled: boolean | null = null;
   let bucketPermission = false;
   // The account's buckets, so the bucket step shows done once it exists (before its keys are in).
@@ -554,8 +563,28 @@ async function ensureBucket(cf: Cloudflare, accountId: string, name: string): Pr
   }
 }
 
+// Test before enabling. Never re-point existing object references to another bucket.
+admin.post('/storage/b2', webOnly, async (c) => {
+  const settings = await loadSettings(c.env.DB, true);
+  if (settings.r2Enc) throw conflict('An R2 bucket is already connected.');
+  let target: string;
+  try {
+    const b2 = backblaze(c.env, settings.b2Target);
+    await checkBackblaze(b2.store);
+    target = b2.target;
+  } catch {
+    throw badRequest('B2 check failed. Verify the original bucket, regional endpoint and application key with read, write and delete access.');
+  }
+  if (!settings.b2Target || settings.storageMode !== 'r2') {
+    await saveSettings(c.env.DB, { b2Target: target, storageMode: 'r2' });
+    await audit(c.env.DB, { userId: currentUser(c).id, action: 'storage.b2_enabled', target, ip: clientIp(c) });
+  }
+  return c.json({ ok: true });
+});
+
 admin.post('/storage/bucket', async (c) => {
-  const settings = await settingsOf(c);
+  const settings = await loadSettings(c.env.DB, true);
+  if (settings.b2Target) throw conflict('Backblaze B2 is already connected.');
   const cf = await requireCf(c.env, settings);
   const { bucket } = (await c.req.json()) as { bucket?: string };
   const name = (bucket || 'openinbox-mail').toLowerCase();
@@ -567,7 +596,8 @@ admin.post('/storage/bucket', async (c) => {
 // Turns attachments on with S3 keys derived from OpenInbox's own Cloudflare token, creating the
 // bucket if needed: no keys to create or paste.
 admin.post('/storage/r2/token', webOnly, async (c) => {
-  const settings = await settingsOf(c);
+  const settings = await loadSettings(c.env.DB, true);
+  if (settings.b2Target) throw conflict('Backblaze B2 is already connected.');
   if (!settings.cfAccountId) throw conflict('OpenInbox does not know your Cloudflare account yet.');
   const cf = await requireCf(c.env, settings);
   const token = (await cfToken(c.env, settings))!;
@@ -585,7 +615,8 @@ admin.post('/storage/r2/token', webOnly, async (c) => {
 });
 
 admin.post('/storage/r2', webOnly, async (c) => {
-  const settings = await settingsOf(c);
+  const settings = await loadSettings(c.env.DB, true);
+  if (settings.b2Target) throw conflict('Backblaze B2 is already connected.');
   if (!settings.cfAccountId) throw conflict('OpenInbox does not know your Cloudflare account yet.');
   const input = await body(c, r2Schema);
   const config: R2Config = { accountId: settings.cfAccountId, bucket: input.bucket, accessKeyId: input.accessKeyId, secretAccessKey: input.secretAccessKey };

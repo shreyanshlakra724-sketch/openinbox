@@ -3,6 +3,10 @@
 // for local development and tests, which point every external API at a mock server.
 export interface Env {
   DB: D1Database;
+  B2_KEY_ID?: string;
+  B2_APPLICATION_KEY?: string;
+  B2_BUCKET?: string;
+  B2_ENDPOINT?: string;
   ENCRYPTION_KEY?: string;
   // Set only while rotating the key: old credentials still decrypt until re-encrypted.
   ENCRYPTION_KEY_PREVIOUS?: string;

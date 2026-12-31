@@ -16,6 +16,7 @@ export interface AppSettings {
   cfD1Id: string | null;
   cfTokenEnc: string | null; // a token pasted in the UI, encrypted (used when the secret is unset)
   storageMode: 'text' | 'r2';
+  b2Target: string | null; // Pin the tested host and bucket. Credentials stay in Worker secrets.
   r2Enc: string | null; // encrypted {accountId, bucket, accessKeyId, secretAccessKey}
   maxInboundMb: number;
   trashRetentionDays: number;
@@ -42,6 +43,7 @@ const KEYS: Record<keyof AppSettings, string> = {
   cfD1Id: 'cf.d1_id',
   cfTokenEnc: 'cf.token',
   storageMode: 'storage.mode',
+  b2Target: 'storage.b2_target',
   r2Enc: 'storage.r2',
   maxInboundMb: 'mail.max_inbound_mb',
   trashRetentionDays: 'mail.trash_retention_days',
@@ -70,6 +72,7 @@ const DEFAULTS: AppSettings = {
   cfD1Id: null,
   cfTokenEnc: null,
   storageMode: 'text',
+  b2Target: null,
   r2Enc: null,
   maxInboundMb: DEFAULT_SETTINGS.maxInboundMb,
   trashRetentionDays: DEFAULT_SETTINGS.trashRetentionDays,

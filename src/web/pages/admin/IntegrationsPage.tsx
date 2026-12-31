@@ -702,6 +702,8 @@ function CloudflareSection() {
 }
 
 interface StorageInfo {
+  backblaze?: boolean;
+  b2Available?: boolean;
   mode: 'text' | 'r2';
   configured: boolean;
   bucket: string | null;
@@ -730,7 +732,27 @@ function StorageSection() {
     <section id="storage" className="scroll-mt-6">
       <Card>
         <CardHeader icon={<HardDrive />} title="Attachment storage" description={s?.mode === 'r2' ? 'Attachments are on' : 'Text-only mode'} />
-        {storage.isLoading ? (
+        {s?.backblaze ? (
+          <div className="flex flex-col gap-4 px-5 py-[18px]">
+            <p className="text-[13px] text-muted">Backblaze B2 · {s.bucket}</p>
+            <p className="text-[13px] text-muted">
+              {s.mode === 'r2' ? 'New messages and attachments use B2. Earlier text-only messages stay in D1.'
+                : 'Use a dedicated private bucket. A temporary file will be written, read and deleted before enabling attachments.'}
+            </p>
+            {!s.b2Available && <Alert tone="danger">Restore your four B2 Worker secrets to access stored files.</Alert>}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" disabled={!s.b2Available} loading={busy === 'b2'}
+                onClick={() => run('b2', () => post('/admin/storage/b2', {}).then(refresh), 'Backblaze B2 verified')}>
+                {s.mode === 'r2' ? 'Test Backblaze B2' : 'Test and enable Backblaze B2'}
+              </Button>
+              {s.mode === 'r2' && (
+                <Button loading={busy === 'mode'} onClick={() => run('mode', () => post('/admin/storage/mode', { mode: 'text' }).then(refresh), 'Text-only mode on')}>
+                  Use text only for new mail
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : storage.isLoading ? (
           <PageSpinner />
         ) : (
           <div className="flex flex-col gap-4 px-5 py-[18px]">
@@ -775,6 +797,7 @@ function StorageSection() {
                 </Button>
               </div>
             )}
+            {!s?.configured && <p className="text-xs text-muted">For Backblaze B2, add B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET and B2_ENDPOINT as Worker secrets and reload this page.</p>}
             <ol className="flex flex-col gap-4">
               <SetupStep n={1} title="Enable R2 on your Cloudflare account" done={s?.r2Enabled === true}>
                 R2 has a free tier (10 GB), but Cloudflare asks for a payment method before turning it on.{' '}

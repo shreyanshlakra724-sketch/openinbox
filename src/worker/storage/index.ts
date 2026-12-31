@@ -1,6 +1,7 @@
 // One storage interface, two modes. Text-only (default): raw .eml up to 950 KB in D1. Attachments
 // mode (opt-in): everything in R2 through its S3 API, with credentials stored encrypted in D1, so
 // the setup survives redeploys (an R2 binding would be reset to wrangler.jsonc on every deploy).
+import { backblaze } from './b2';
 import type { Env } from '../env';
 import type { AppSettings } from '../db/settings';
 import { decryptJson } from '../lib/crypto';
@@ -19,6 +20,8 @@ export interface BlobStore {
 const r2Cache = new Map<string, R2S3Store>();
 
 export async function r2Store(env: Env, settings: AppSettings): Promise<R2S3Store | null> {
+  // 'r2' is the existing object-store discriminator. Only one bucket can be bound.
+  if (settings.b2Target) return backblaze(env, settings.b2Target).store;
   if (!settings.r2Enc) return null;
   let store = r2Cache.get(settings.r2Enc);
   if (!store) {
